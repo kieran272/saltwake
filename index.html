@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saltwake</title>
+<meta name="claude:search" content="Saltwake is a 3D real-time strategy game set on a contested coast of grassland, forest and lakes. 24 maps: countryside, dense cities and sea maps with warships and landing craft. Up to eight armies with teams and four difficulty levels. Build a base, mine salt, train infantry, tanks, howitzers, helicopters and ships, then destroy the enemy bases. Play solo against the computer or two-player on two computers that have the page open. Realistic daylight look with khaki and grey armies. RTS, base building, skirmish, multiplayer.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Big+Shoulders+Display:wght@700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="menu">
+<canvas id="view"></canvas>
+<canvas id="over"></canvas>
+
+<header id="top">
+  <div id="salt" title="Salt, your funds"><i class="gem"></i><b>0</b></div>
+  <div id="power" title="Power used / supplied"><span>Power</span><div class="bar"><i></i></div><b>0 / 0</b></div>
+  <button id="lance" hidden>Siege Gun <b></b></button>
+  <span class="gap"></span>
+  <span id="clock">0:00</span>
+  <button id="speed" title="Game speed">1×</button>
+  <button id="mute" aria-pressed="false">Sound on</button>
+  <button id="menuBtn">Menu</button>
+</header>
+<div id="feed" aria-live="polite"></div>
+<div id="hint"></div>
+
+<footer id="dock">
+  <canvas id="map" width="360" height="360" aria-label="Minimap"></canvas>
+  <section id="build">
+    <nav id="tabs"></nav>
+    <div id="cards"></div>
+  </section>
+  <section id="sel"></section>
+</footer>
+
+<main id="start">
+  <div class="sheet">
+    <h1>Saltwake</h1>
+    <p>Whoever holds the salt holds the war.</p>
+    <div id="load"><div class="bar"><i></i></div><span>Surveying the coast</span></div>
+    <div id="choose" hidden>
+      <section>
+        <h2>Map</h2>
+        <nav id="kinds" aria-label="Map type"></nav>
+        <div id="maps"></div>
+      </section>
+      <section>
+        <h2>Players</h2>
+        <label class="count">Computer players <select id="enemies"></select></label>
+        <ul id="players"></ul>
+        <p class="tip">Players with the same team number are allies. They share vision and win together.</p>
+        <p id="setupNote" role="status"></p>
+        <button id="solo" class="go">Start solo match</button>
+        <h2>Two computers</h2>
+        <div id="mp"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<div id="pause" class="veil" hidden><div class="sheet">
+  <h1 id="pTitle">Paused</h1>
+  <p id="pText"></p>
+  <dl>
+    <dt>Left click or drag on your units</dt><dd>Select them</dd>
+    <dt>Left click the ground</dt><dd>Move there; click salt with a Hauler to collect it</dd>
+    <dt>Left click a red enemy</dt><dd>Attack it</dd>
+    <dt>Click a Landing Craft</dt><dd>Loads the selected troops; then click a far shore to land them</dd>
+    <dt>Right click</dt><dd>Deselect, cancel, or set a building's rally point</dd>
+    <dt>F, then click</dt><dd>Attack-move</dd>
+    <dt>X</dt><dd>Stop</dd>
+    <dt>E</dt><dd>Select all combat units</dd>
+    <dt>Shift + 1 to 9</dt><dd>Save a group; press the number to recall it</dd>
+    <dt>Mouse towards a side</dt><dd>Moves the map; W A S D and arrows also work</dd>
+    <dt>Wheel, or Q and R</dt><dd>Zoom, or turn the camera</dd>
+    <dt>H, Space</dt><dd>Jump to base, jump to last alert</dd>
+    <dt>Touch</dt><dd>Drag to pan, tap to select or order, pinch to zoom</dd>
+  </dl>
+  <div class="row"><button id="resume" class="go">Resume</button><button id="quit">Leave match</button></div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/world.js"></script>
+<script src="js/models.js"></script>
+<script src="js/render.js"></script>
+<script src="js/game.js"></script>
+<script src="js/net.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
