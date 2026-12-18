@@ -236,7 +236,7 @@ const dropGhost = () => { if (ghost) { R3.scene.remove(ghost); ghost = null; } }
 // The enemy under the mouse turns red, and the cursor becomes a red crosshair if the selection can attack it.
 function setHover(e) {
   if (UI.hover === e) return; const paint = (t, m) => t && t.m.children.forEach(c => c.material = m); paint(UI.hover, R3.mat); UI.hover = e; if (!e || !isFoe(e)) return;
-  if (!R3.hot) { R3.hot = R3.mat.clone(); R3.hot.onBeforeCompile = R3.mat.onBeforeCompile; R3.hot.customProgramCacheKey = R3.mat.customProgramCacheKey; R3.hot.emissive.setRGB(.42, .01, .005); R3.hot.color.setRGB(1, .3, .22); } paint(e, R3.hot);
+  if (!R3.hot) { R3.hot = R3.mat.clone(); R3.hot.defines = { ...R3.mat.defines }; R3.hot.onBeforeCompile = R3.mat.onBeforeCompile; R3.hot.customProgramCacheKey = R3.mat.customProgramCacheKey; R3.hot.emissive.setRGB(.42, .01, .005); R3.hot.color.setRGB(1, .3, .22); } paint(e, R3.hot);
 }
 function tickHover() {
   const e = UI.inside && !(UI.drag && UI.drag.moved) && !UI.paused && !G.ended && !(UI.mode && UI.mode.t === 'place') ? pick(UI.mx, UI.my) : null; setHover(e);
@@ -269,13 +269,13 @@ function drawOver() {
 
 // ---- Match flow ----
 function setPause(p) {
-  UI.paused = p; UI.keys.clear(); $('#pause').hidden = !p; if (!p) return;
+  UI.paused = p; UI.keys.clear(); $('#pause').hidden = !p; if (!p) return; gfxUi(); $('#gfxSlot').append($('#gfxRow'));
   $('#pTitle').textContent = G.mp ? 'Menu' : 'Paused'; $('#pText').textContent = G.mp ? 'The match keeps running while this is open.' : ''; $('#resume').hidden = false; $('#quit').textContent = 'Leave match';
 }
 // The title screen shows a real match between two computer players.
 function attract() {
   UI.menu = true; UI.hover = null; document.body.className = 'menu'; UI.sel.clear(); UI.mode = null; dropGhost(); FOW.on.value = 0; resetMatch({ map: 0, rot: 0, pl: [{ a: 1, d: 2 }, { a: 2, d: 2 }] }, { auth: true, me: 0, mp: false });
-  Object.assign(cam, { tx: 25, tz: 22, x: 25, z: 22, tdist: 30, dist: 30 }); lobbyUi();
+  Object.assign(cam, { tx: 25, tz: 22, x: 25, z: 22, tdist: 30, dist: 30 }); $('#gfxHome').append($('#gfxRow')); lobbyUi();
 }
 function begin(o) {
   Net.gone = new Set(); Net.seen.clear(); Net.frame = 0; Net.acc = 0; UI.groups = {}; UI.hover = null; UI.sel.clear(); selKey = '?'; UI.mode = null; UI.alert = null; UI.speed = 1; $('#speed').textContent = '1×'; $('#speed').hidden = !!o.mp; $('#feed').textContent = ''; setPause(false);
@@ -346,22 +346,35 @@ Net.onGone = () => {
 };
 
 // ---- Main loop ----
-function resize() { const w = innerWidth, h = innerHeight; if (!w || !h) return; resizeRender(w, h); const r = Math.min(devicePixelRatio || 1, 2); over.width = w * r; over.height = h * r; }
+function resize() { const w = innerWidth, h = innerHeight; if (!w || !h) return; resizeRender(w, h); const r = Math.min(devicePixelRatio || 1, 1.5); over.width = w * r; over.height = h * r; }
 addEventListener('resize', () => R3.r && resize());
 function advance(dt) {
   if (!G.on || (UI.paused && !G.mp)) return 0; if (!UI.menu) dt *= UI.speed;
   if (!G.ended) { if (G.auth) { const n = Math.ceil(dt / .04); for (let i = 0; i < n && !G.ended; i++) simStep(dt / n); } else { G.t += dt; guestStep(); } }
   tickShots(dt); tickLance(dt); tickFog(dt); Net.tick(dt); return dt;
 }
+let frameMs = 16, gfx = ['0', '1', '2'].includes(store.get('gfx', 'auto')) ? +store.get('gfx') : 'auto';
+// Automatic graphics start at Medium, then follow the real frame rate. A level that proved too slow is not tried again.
+let gfxTop = 2, smooth = 0;
+function autoTier() { gfxTop = 2; smooth = 0; setTier(1); }
+function watchSpeed(raw) {
+  if (raw > .5 || document.hidden) { slow = smooth = 0; return; } frameMs += (raw * 1000 - frameMs) * .05; slow = raw > .024 ? slow + (raw > .05 ? 3 : 1) : Math.max(0, slow - 1); smooth = raw < .0185 ? smooth + raw : Math.max(0, smooth - raw * 4);
+  if (slow > 60) { slow = smooth = 0; if (gfx === 'auto' && R3.tier > 0) { gfxTop = R3.tier - 1; setTier(gfxTop); resize(); } else if (R3.quality > .6) { R3.quality -= .15; resize(); } }
+  else if (gfx === 'auto' && smooth > 8 && R3.tier < gfxTop) { smooth = 0; setTier(R3.tier + 1); resize(); }
+}
+function gfxUi() {
+  const x = R3.r.getContext(), e = x.getExtension('WEBGL_debug_renderer_info'), name = e ? x.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; $('#gfx').value = String(gfx);
+  txt($('#gfxInfo'), /swiftshader|llvmpipe|basic render|software/i.test(name) ? 'This browser is drawing without the graphics chip, so the game will be slow. Turn on hardware acceleration in the browser settings and restart the browser.' : `${gfx === 'auto' ? `Using ${TIERS[R3.tier].n}. ` : ''}${UI.menu ? '' : Math.round(1000 / frameMs) + ' frames per second.'}`);
+}
+$('#gfx').onchange = e => { gfx = e.target.value === 'auto' ? 'auto' : +e.target.value; store.set('gfx', gfx); if (gfx === 'auto') autoTier(); else setTier(gfx); resize(); slow = 0; gfxUi(); };
 let prev = 0, uiT = 0, mapT = 0, slow = 0;
 let lastFrame = 0;
 function frame(now) {
   requestAnimationFrame(frame); lastFrame = performance.now(); const raw = (now - prev) / 1000; prev = now; const dt = clamp(raw, 0, .1); TIME.value += dt; RING.k = 0;
   if (UI.menu) { if (!REDUCE) cam.tyaw += dt * .035; if (G.ended) attract(); } else if (!UI.paused) cameraKeys(dt);
   const s = advance(dt); updateCamera(dt); animate(s); tickFx(s); if (!UI.menu) overlays(dt); FX.ring.count = RING.k; FX.ring.instanceMatrix.needsUpdate = FX.ring.instanceColor.needsUpdate = true; renderFrame(); drawOver();
-  if ((uiT -= dt) < 0) { uiT = .15; refresh(); } if ((mapT -= dt) < 0 && !UI.menu) { mapT = .12; drawMap(); }
-  // Drop resolution when a computer cannot keep up.
-  if (raw > .034 && raw < .3) slow++; else slow = Math.max(0, slow - .5); if (slow > 70 && R3.quality > .5) { R3.quality -= .2; slow = 0; resize(); }
+  if ((uiT -= dt) < 0) { uiT = .15; refresh(); } if ((mapT -= dt) < 0 && !UI.menu) { mapT = R3.tier ? .15 : .3; drawMap(); }
+  watchSpeed(raw);
 }
 // A hidden or covered window gets few frames, so a worker clock keeps a two-player match running.
 function hiddenClock() {
@@ -373,7 +386,7 @@ async function boot() {
     if (!window.THREE) throw new Error('The 3D library did not load. Check the connection and reload.');
     await bar(15, 'Surveying the coast'); initRender(view); await bar(45, 'Assembling vehicles'); UI.thumbs = makeThumbs(TYPES.filter(k => !DEF[k].hide)); await bar(70, 'Planting trees');
     setupUi();
-    Snd.set(Snd.on); resize(); attract(); await bar(100, ''); $('#load').hidden = true; $('#choose').hidden = false; hiddenClock(); requestAnimationFrame(t => { prev = t; frame(t); }); Net.init().then(lobbyUi);
+    Snd.set(Snd.on); resize(); attract(); gfx === 'auto' ? autoTier() : setTier(gfx); resize(); gfxUi(); await bar(100, ''); $('#load').hidden = true; $('#choose').hidden = false; hiddenClock(); requestAnimationFrame(t => { prev = t; frame(t); }); Net.init().then(lobbyUi);
   } catch (e) { console.error(e); $('#load span').textContent = /WebGL/i.test(e.message) ? 'This browser has 3D graphics (WebGL) turned off. Turn it on and reload.' : e.message; }
 }
 boot();

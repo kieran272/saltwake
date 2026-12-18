@@ -41,7 +41,7 @@ const Net = {
     if (!this.role || !G.on || !this.other) return;
     // Both sides send at least once a second, so five quiet seconds means the link is gone.
     if (!this.leftAt && performance.now() - this.last > 5000) this.leftAt = performance.now(); if (this.leftAt && performance.now() - this.leftAt > 8000) { this.leftAt = 0; this.onGone(); return; }
-    this.acc += dt; if (this.role === 'host') { if (this.acc > .125 * Math.max(1, E.length / 330)) { this.acc = 0; sendFrame(); } } else if (this.acc > 1) { this.acc = 0; this.send({ t: 'ping' }); }
+    this.acc += dt; if (this.role === 'host') { if (this.acc > (this.web ? .07 : .125) * Math.max(1, E.length / (this.web ? 240 : 330))) { this.acc = 0; sendFrame(); } } else if (this.acc > 1) { this.acc = 0; this.send({ t: 'ping' }); }
   },
 };
 // A match description that arrived over the link is checked before use.
@@ -72,7 +72,7 @@ function applyFrame(d) {
     const id = b.getUint16(o), type = TYPES[b.getUint8(o + 2)], fl = b.getUint8(o + 3), x = b.getUint16(o + 4) / 360, z = b.getUint16(o + 6) / 360; if (!type || !teams[b.getUint8(o + 12)] || Net.gone && Net.gone.has(id)) continue; let e = byId.get(id);
     const rot = b.getUint8(o + 8) / 255 * 6.28319, tur = b.getUint8(o + 9) / 255 * 6.28319; if (!e) { e = spawn(type, b.getUint8(o + 12), x, z, { id, rot }); e.n = null; }
     Object.assign(e, { mv: !!(fl & 2), mine: !!(fl & 4), fix: !!(fl & 8), rank: fl >> 4 & 3, frame: d.f }); const hp = b.getUint8(o + 10) / 255 * e.max; if (hp < e.hp - .6 * e.max / 255) e.hit = G.t; e.hp = hp; const x8 = b.getUint8(o + 11) / 255; if (e.bld) e.prog = x8; else e.load = x8 * 700;
-    e.n = { x0: e.x, z0: e.z, r0: e.rot, u0: e.tur, x, z, r: rot, u: tur, t: now };
+    e.n = { x0: e.x, z0: e.z, r0: e.rot, u0: e.tur, x, z, r: rot, u: tur, t: now, d: clamp(e.n ? lerp(e.n.d, now - e.n.t, .2) : 130, 60, 400) };
   }
   if (d.st) { const T = teams[1], s = d.st; [T.cr, T.pow, T.use, T.lance, G.t, T.kills, T.lost, T.built, T.mined] = s; teams.forEach((t, i) => t.out = !!(s[9] >> i & 1)); T.low = T.use > T.pow; for (const e of E) if (e.team === 1 && e.bld) { e.q = []; e.qt = 0; } for (const [id, qt, r, ...k] of d.q || []) { const e = byId.get(id); if (e) { e.q = k.map(i => TYPES[i]).filter(Boolean); e.qt = qt; e.rally = r ? { x: r[0], z: r[1] } : null; } } }
   const got = Net.seen.get(d.f) || new Set(); got.add(d.i); Net.seen.set(d.f, got); if (got.size >= d.n) { for (const e of [...E]) if (e.frame < d.f) removeEnt(e); for (const k of Net.seen.keys()) if (k <= d.f) Net.seen.delete(k); }
@@ -88,7 +88,7 @@ function applyEvents(L) {
   }
 }
 // The guest glides units between the last two snapshots.
-function guestStep() { const now = performance.now(); for (const e of E) { const n = e.n; if (!n) continue; const k = Math.min(1.25, (now - n.t) / 150), c = Math.min(1, k); e.x = lerp(n.x0, n.x, e.mv ? k : c); e.z = lerp(n.z0, n.z, e.mv ? k : c); e.rot = n.r0 + angDiff(n.r0, n.r) * c; e.tur = n.u0 + angDiff(n.u0, n.u) * c; } }
+function guestStep() { const now = performance.now(); for (const e of E) { const n = e.n; if (!n) continue; const k = Math.min(1.25, (now - n.t) / (n.d * 1.15)), c = Math.min(1, k); e.x = lerp(n.x0, n.x, e.mv ? k : c); e.z = lerp(n.z0, n.z, e.mv ? k : c); e.rot = n.r0 + angDiff(n.r0, n.r) * c; e.tur = n.u0 + angDiff(n.u0, n.u) * c; } }
 
 // The game name lives in the address, so one saved link always leads to the same table.
 function gameName() {

@@ -45,7 +45,7 @@ function patch(mat, key, ext = {}) {
   return mat;
 }
 
-const R3 = { w: 1, h: 1, quality: 1 };
+const R3 = { w: 1, h: 1, quality: 1, tier: 1, tick: 0 };
 const cam = { x: 24, z: 24, dist: 36, yaw: Math.PI / 4, pitch: .92, tx: 24, tz: 24, tdist: 36, tyaw: Math.PI / 4, shake: 0 };
 
 function tileTexture(size, fn) {
@@ -77,7 +77,12 @@ function initRender(canvas) {
       float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
 `,
     f: [['#include <color_fragment>', `#include <color_fragment>
-      float gr = n3(vO * 3.5) * .55 + n3(vO * 11. + 4.) * .45; diffuseColor.rgb *= .74 + .46 * gr; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .15, .09), (1. - smoothstep(0., .5, vO.y)) * smoothstep(.35, .8, gr) * .55);`], ['#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vM.y + (gr - .5) * .25, .04, 1.);'], ['#include <metalnessmap_fragment>', 'float metalnessFactor = vM.x;'], ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor * vM.z;']],
+      #ifdef LOWQ
+      float gr = .5;
+      #else
+      float gr = n3(vO * 3.5) * .55 + n3(vO * 11. + 4.) * .45;
+      #endif
+      diffuseColor.rgb *= .74 + .46 * gr; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .15, .09), (1. - smoothstep(0., .5, vO.y)) * smoothstep(.35, .8, gr) * .55);`], ['#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vM.y + (gr - .5) * .25, .04, 1.);'], ['#include <metalnessmap_fragment>', 'float metalnessFactor = vM.x;'], ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor * vM.z;']],
   });
   R3.ghost = new THREE.MeshBasicMaterial({ color: '#7dffb8', transparent: true, opacity: .5, depthWrite: false });
 
@@ -90,7 +95,7 @@ function initRender(canvas) {
   const bump = tileTexture(512, (u, v) => { const c = 255 * clamp(turf(u, v), 0, 1); return [c, c, c]; });
   const wave = (u, v) => Math.sin((u * 3 + v) * 6.283) + Math.sin((u * -2 + v * 4) * 6.283 + 1) * .7 + Math.sin((u * 7 + v * 5) * 6.283) * .35 + sn(u, v, 16) * 2;
   R3.ripple = tileTexture(256, (u, v) => { const e = 1 / 256, a = wave(u, v), dx = (wave(u + e, v) - a) * 5, dy = (wave(u, v + e) - a) * 5; return [128 - dx * 90, 128 - dy * 90, 240]; });
-  R3.terrainMat = patch(new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .55, map: detail, bumpMap: bump, bumpScale: .09, roughness: 1, metalness: 0 }), 'terrain');
+  R3.terrainMat = patch(new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .55, map: detail, bumpMap: bump, bumpScale: .09, roughness: 1, metalness: 0 }), 'terrain'); R3.bump = bump;
   R3.waterMat = patch(new THREE.MeshStandardMaterial({ color: lin('#24474d'), normalMap: R3.ripple, normalScale: new THREE.Vector2(.5, .5), roughness: .1, metalness: .05, transparent: true, opacity: .88 }), 'water', {
     f: [['#include <normal_fragment_maps>', `vec3 w1 = texture2D(normalMap, vUv * 22. + uTime * .016).xyz, w2 = texture2D(normalMap, vUv.yx * 15. - uTime * .012).xyz;
       vec3 wn = normalize(vec3((w1.xy + w2.xy - 1.) * .55, 1.)); normal = normalize((viewMatrix * vec4(wn.x, wn.z, wn.y, 0.)).xyz);`]],
@@ -146,18 +151,24 @@ function buildTerrain() {
   }
   let q = 0; for (let j = 0; j < HG - 1; j++) for (let i = 0; i < HG - 1; i++) { const k = j * HG + i; I.set([k, k + HG, k + 1, k + 1, k + HG, k + HG + 1], q); q += 6; }
   g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeVertexNormals();
-  const t = new THREE.Mesh(g, R3.terrainMat); t.castShadow = t.receiveShadow = true; g0.add(t);
+  // The ground is drawn in chunks, so parts outside the view cost nothing. Only chunks with hills cast shadows.
+  const CH = 32; for (let z = 0; z < HG - 1; z += CH) for (let x = 0; x < HG - 1; x += CH) {
+    const w = Math.min(CH, HG - 1 - x), d = Math.min(CH, HG - 1 - z), J = new Uint32Array(w * d * 6); let o = 0, hill = false;
+    for (let j = z; j < z + d; j++) for (let i = x; i < x + w; i++) { const k = j * HG + i; if (World.mesa[k] > .05) hill = true; J.set([k, k + HG, k + 1, k + 1, k + HG, k + HG + 1], o); o += 6; }
+    const c = new THREE.BufferGeometry(); for (const n in g.attributes) c.setAttribute(n, g.attributes[n]); c.setIndex(new THREE.BufferAttribute(J, 1)); c.boundingSphere = new THREE.Sphere(new THREE.Vector3(HORG + (x + w / 2) * HSTEP, 2, HORG + (z + d / 2) * HSTEP), CH * HSTEP * .71 + 5);
+    const t = new THREE.Mesh(c, R3.terrainMat); t.castShadow = hill; t.receiveShadow = true; g0.add(t);
+  }
   const wg = new THREE.PlaneGeometry(N + 78, N + 78); wg.rotateX(-Math.PI / 2); { const a = wg.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * (N + 78) / 122, a.getY(i) * (N + 78) / 122); } const w = new THREE.Mesh(wg, R3.waterMat); w.position.set(HALF, WATER_Y, HALF); w.receiveShadow = true; g0.add(w);
 
   const R = makeRng(World.seed + 9), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), V = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   const at = (x, z) => x < 1 || z < 1 || x > N - 1 || z > N - 1 ? 1 : World.solid[cellOf(x, z)], clearOf = (x, z) => World.wrecks.every(w => hyp(x - w.x, z - w.z) > 8);
   // Scenery is split into map tiles, so tiles outside the view are skipped.
-  const TILE = 18, area = (N / 112) ** 2, place = (geo, L, o = {}) => {
+  const TILE = 28, area = (N / 112) ** 2, place = (geo, L, o = {}) => {
     const tiles = new Map(); for (const m of L) { const key = Math.floor(m.elements[12] / TILE) + ',' + Math.floor(m.elements[14] / TILE); if (!tiles.has(key)) tiles.set(key, []); tiles.get(key).push(m); }
     for (const [key, L] of tiles) {
       const [i, j] = key.split(',').map(Number), g = new THREE.BufferGeometry(); for (const q in geo.attributes) g.setAttribute(q, geo.attributes[q]);
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3((i + .5) * TILE, 3, (j + .5) * TILE), TILE * .71 + 6);
-      const im = new THREE.InstancedMesh(g, R3.mat, L.length); L.forEach((m, q) => im.setMatrixAt(q, m)); im.castShadow = !o.flat; im.receiveShadow = true; g0.add(im);
+      const im = new THREE.InstancedMesh(g, R3.mat, L.length); L.forEach((m, q) => im.setMatrixAt(q, m)); im.castShadow = !o.flat && R3.tier > 0; im.userData.cast = !o.flat; im.userData.n = L.length; im.userData.thin = o.thin; if (o.thin !== undefined && !R3.tier) im.count = Math.ceil(L.length * o.thin); im.receiveShadow = true; g0.add(im);
     }
   }, scatter = (geo, n, ok, size, o = {}) => {
     const e = o.out || 0, L = []; let k = 0; n = Math.round(n * area);
@@ -169,10 +180,10 @@ function buildTerrain() {
   };
   const steep = (x, z) => Math.abs(hAt(x + .5, z) - hAt(x - .5, z)) + Math.abs(hAt(x, z + .5) - hAt(x, z - .5)), far = (x, z) => World.bases.every(b => hyp(x - b.x, z - b.z) > 12), grove = (x, z) => World.noise(x * .12, z * .12, 91), hill = (x, z) => at(x, z) === 1 && clearOf(x, z) && steep(x, z) < 1.5, open = (x, z) => !at(x, z) && !World.saltMax[cellOf(x, z)];
   if (!city) {
-    for (const c of B.pine) scatter(pineGeo(R, c), 520 * B.trees, (x, z) => hill(x, z) && grove(x, z) > .42, [.85, 1.7], { out: 26 });
-    for (const c of B.leaf) scatter(leafGeo(R, c), 300 * B.trees, (x, z) => hill(x, z) && grove(x, z) < .54, [.8, 1.35], { out: 22 });
+    for (const c of B.pine) scatter(pineGeo(R, c), 520 * B.trees, (x, z) => hill(x, z) && grove(x, z) > .42, [.85, 1.7], { out: 26, thin: .55 });
+    for (const c of B.leaf) scatter(leafGeo(R, c), 300 * B.trees, (x, z) => hill(x, z) && grove(x, z) < .54, [.8, 1.35], { out: 22, thin: .55 });
     scatter(bushGeo(R, B.bush), 260 * B.trees, (x, z) => hill(x, z) || (open(x, z) && far(x, z) && grove(x, z) > .58), [.45, 1.0]); scatter(boulderGeo(R, B.rockA), 130, (x, z) => at(x, z) === 1 && clearOf(x, z), [.5, 1.4], { sink: .15 }); scatter(boulderGeo(R, B.rockB), 110, (x, z) => open(x, z) && far(x, z), [.1, .28], { sink: .1 });
-    for (let i = 0; i < 3; i++) scatter(tuftGeo(R, B), 2600 * B.tufts, (x, z) => (open(x, z) || hill(x, z)) && World.noise(x * .5, z * .5, 73) < .62, [.7, 1.4], { flat: 1 });
+    for (let i = 0; i < 3; i++) scatter(tuftGeo(R, B), 2600 * B.tufts, (x, z) => (open(x, z) || hill(x, z)) && World.noise(x * .5, z * .5, 73) < .62, [.7, 1.4], { flat: 1, thin: .25 });
   } else buildCity(R, place, B);
   const fg = farmGeo(); World.wrecks.forEach(w => { const m = new THREE.Mesh(fg, R3.mat); m.position.set(w.x, hAt(w.x, w.z), w.z); m.rotation.y = w.a; m.castShadow = m.receiveShadow = true; g0.add(m); });
 
@@ -204,16 +215,30 @@ function initPost() {
   P.up.blending = THREE.AdditiveBlending; P.up.transparent = true;
   R3.qs = new THREE.Scene(); R3.qc = new THREE.Camera(); R3.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), P.out); R3.quad.frustumCulled = false; R3.qs.add(R3.quad);
 }
+// Graphics levels. px caps the pixels drawn, which matters most on high-resolution laptop screens.
+const TIERS = [
+  { n: 'Low', px: 8e5, msaa: 0, shadow: 1024, every: 3, bloom: 0 },
+  { n: 'Medium', px: 1.5e6, msaa: 2, shadow: 1536, every: 2, bloom: 1 },
+  { n: 'High', px: 2.8e6, msaa: 4, shadow: 2048, every: 2, bloom: 1 },
+];
+function setTier(t) {
+  R3.tier = t; const q = TIERS[t], low = t === 0; R3.quality = 1; R3.r.shadowMap.autoUpdate = false;
+  for (const m of [R3.mat, R3.hot]) if (m) { m.defines = { ...m.defines }; if (low) m.defines.LOWQ = 1; else delete m.defines.LOWQ; m.needsUpdate = true; }
+  R3.terrainMat.bumpMap = low ? null : R3.bump; R3.terrainMat.needsUpdate = true; R3.flash.forEach((l, i) => l.visible = i < (low ? 1 : 3));
+  const s = R3.sun.shadow; s.mapSize.set(q.shadow, q.shadow); if (s.map) { s.map.dispose(); s.map = null; }
+  R3.world.children.forEach(c => { if (c.userData.cast !== undefined) c.castShadow = c.userData.cast && !low; if (c.userData.thin !== undefined) c.count = low ? Math.ceil(c.userData.n * c.userData.thin) : c.userData.n; }); if (innerWidth && innerHeight) resizeRender(innerWidth, innerHeight);
+}
 function resizeRender(w, h) {
-  const pr = Math.min(devicePixelRatio || 1, 1.75) * R3.quality; R3.w = w; R3.h = h; R3.r.setPixelRatio(pr); R3.r.setSize(w, h, false); R3.cam.aspect = w / h; R3.cam.updateProjectionMatrix();
+  const q = TIERS[R3.tier], pr = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(q.px / (w * h))) * R3.quality; R3.w = w; R3.h = h; R3.r.setPixelRatio(pr); R3.r.setSize(w, h, false); R3.cam.aspect = w / h; R3.cam.updateProjectionMatrix();
   const W = Math.max(2, w * pr | 0), H = Math.max(2, h * pr | 0); if (R3.rt) [R3.rt, ...R3.mips].forEach(t => t.dispose());
-  const ms = R3.r.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget; R3.rt = new (ms || THREE.WebGLRenderTarget)(W, H, { type: THREE.HalfFloatType, stencilBuffer: true }); if (ms) R3.rt.samples = 4;
+  const ms = q.msaa && R3.r.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget; R3.rt = new (ms || THREE.WebGLRenderTarget)(W, H, { type: THREE.HalfFloatType }); if (ms) R3.rt.samples = q.msaa;
   R3.mips = []; for (let i = 1; i < 6; i++) R3.mips.push(new THREE.WebGLRenderTarget(Math.max(2, W >> i), Math.max(2, H >> i), { type: THREE.HalfFloatType, depthBuffer: false }));
   R3.pscale = H / (2 * Math.tan(R3.cam.fov * Math.PI / 360));
 }
 function blit(mat, src, dst) { mat.uniforms.t.value = src.texture; mat.uniforms.px.value.set(1 / src.width, 1 / src.height); R3.quad.material = mat; R3.r.setRenderTarget(dst); R3.r.render(R3.qs, R3.qc); }
 function renderFrame() {
-  const r = R3.r, P = R3.post, m = R3.mips; r.setRenderTarget(R3.rt); r.render(R3.scene, R3.cam);
+  const r = R3.r, P = R3.post, m = R3.mips; const q = TIERS[R3.tier]; r.shadowMap.needsUpdate = R3.tick++ % q.every === 0 || R3.r.info.programs.length === 0; r.setRenderTarget(R3.rt); r.render(R3.scene, R3.cam);
+  if (!q.bloom) { P.out.uniforms.b.value = null; blit(P.out, R3.rt, null); return; }
   blit(P.bright, R3.rt, m[0]); for (let i = 1; i < m.length; i++) blit(P.down, m[i - 1], m[i]);
   r.autoClear = false; for (let i = m.length - 1; i > 0; i--) blit(P.up, m[i], m[i - 1]); r.autoClear = true;
   P.out.uniforms.b.value = m[0].texture; blit(P.out, R3.rt, null);
@@ -223,7 +248,7 @@ function updateCamera(dt) {
   const k = 1 - Math.exp(-dt * 12); cam.x += (cam.tx - cam.x) * k; cam.z += (cam.tz - cam.z) * k; cam.dist += (cam.tdist - cam.dist) * k; cam.yaw += (cam.tyaw - cam.yaw) * k;
   const c = R3.cam, y = 0, p = cam.pitch - (36 - Math.min(cam.dist, 36)) * .008, f = Math.cos(p) * cam.dist; cam.shake *= Math.exp(-dt * 6); const s = cam.shake;
   c.position.set(cam.x - Math.sin(cam.yaw) * f + rand(-s, s), y + Math.sin(p) * cam.dist + rand(-s, s), cam.z - Math.cos(cam.yaw) * f); c.lookAt(cam.x, y, cam.z); c.updateMatrixWorld();
-  const e = cam.dist * .92 + 6, tx = 2 * e / 2048, sx = Math.round(cam.x / tx / 8) * tx * 8, sz = Math.round(cam.z / tx / 8) * tx * 8, u = R3.sun, o = u.shadow.camera;
+  const e = cam.dist * .92 + 6, tx = 2 * e / 1024, sx = Math.round(cam.x / tx / 8) * tx * 8, sz = Math.round(cam.z / tx / 8) * tx * 8, u = R3.sun, o = u.shadow.camera;
   u.target.position.set(sx + Math.sin(cam.yaw) * 4, 0, sz + Math.cos(cam.yaw) * 4); u.position.set(u.target.position.x - 46, 52, u.target.position.z + 21);
   if (Math.abs(o.right - e) > .5) { o.left = o.bottom = -e; o.right = o.top = e; o.near = 5; o.far = 150; o.updateProjectionMatrix(); }
   R3.scene.fog.near = cam.dist * 1.5; R3.scene.fog.far = cam.dist * 4.5 + 40;
@@ -264,7 +289,7 @@ function initFx() {
   const dg = new THREE.PlaneGeometry(1, 1); dg.rotateX(-Math.PI / 2); FX.decal = new THREE.InstancedMesh(dg, patch(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(dc), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'decal'), 160); FX.decal.count = 0; FX.di = 0; FX.decal.frustumCulled = false; FX.decal.renderOrder = 1; R3.scene.add(FX.decal);
   FX.debris = []; FX.chunk = new THREE.InstancedMesh(new Model().b(.3, .16, .24, 0, 0, 0, '#4a4048', { ch: .05, r: .8 }).build(), R3.mat, 160); FX.chunk.count = 0; FX.chunk.castShadow = true; FX.chunk.frustumCulled = false; R3.scene.add(FX.chunk);
 }
-function flash(x, y, z, i, col = '#ffb060') { const l = R3.flash[R3.fi++ % 3]; l.color.set(col); l.position.set(x, y + 1, z); l.intensity = i; }
+function flash(x, y, z, i, col = '#ffb060') { const l = R3.flash[R3.tier ? R3.fi++ % 3 : 0]; l.color.set(col); l.position.set(x, y + 1, z); l.intensity = i; }
 const fx = {
   puff(x, y, z, s, n = 1, c = [.3, .25, .27], a = .5) { for (let i = 0; i < n; i++) FX.smoke.put(x + rand(-s, s) * .4, y, z + rand(-s, s) * .4, rand(-.4, .4) * s, rand(.4, 1.1) * s, rand(-.4, .4) * s, rand(.8, 1.8), s * .4, s * 1.5, ...c, a, 0, 1.2); },
   spark(x, y, z, n, v = 5, c = [5, 2.6, .8]) { for (let i = 0; i < n; i++) FX.fire.put(x, y, z, rand(-v, v), rand(.2, v), rand(-v, v), rand(.2, .6), .2, .04, ...c, 1, 12, 1); },

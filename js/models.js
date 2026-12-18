@@ -18,6 +18,8 @@ const DK = '#24262a', ST = '#6f747a', RB = '#1b1c1e', GL = '#1a262c', CC = '#9b9
 
 // Chamfered block, base at y=0. taper shrinks the top.
 function blockGeo(w, h, d, taper = 1, ch = .12) {
+  // Bevels on thin parts are invisible at game distance, so those are plain boxes.
+  if (Math.min(w, h, d) < .13) { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.translate(0, h / 2, 0); if (taper !== 1) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = lerp(1, taper, clamp(p.getY(i) / h, 0, 1)); p.setX(i, p.getX(i) * t); p.setZ(i, p.getZ(i) * t); } } return g; }
   const c = Math.min(ch, w * .3, d * .3, h * .45), a = w / 2 - c, b = d / 2 - c, k = c * .9, s = new THREE.Shape();
   s.moveTo(-a + k, -b); s.lineTo(a - k, -b); s.lineTo(a, -b + k); s.lineTo(a, b - k); s.lineTo(a - k, b); s.lineTo(-a + k, b); s.lineTo(-a, b - k); s.lineTo(-a, -b + k);
   const g = new THREE.ExtrudeGeometry(s, { depth: h - 2 * c, bevelEnabled: true, bevelThickness: c, bevelSize: c, bevelSegments: 1 });
@@ -318,7 +320,7 @@ function makeModel(type, team, mat) {
 function rough(g, R, k, sy = 1) { const p = g.attributes.position, seen = {}; for (let i = 0; i < p.count; i++) { const q = [p.getX(i), p.getY(i), p.getZ(i)].map(v => v.toFixed(2)).join(), s = seen[q] ??= 1 - k / 2 + R() * k; p.setXYZ(i, p.getX(i) * s, p.getY(i) * s * sy, p.getZ(i) * s); } return g; }
 function saltGeo() {   // raw salt heaps: low, pointed, slumped
   const m = new Model(), R = makeRng(3); [[0, 0, .62, .36], [.42, .24, .44, .24], [-.36, .3, .48, .27]].forEach(([x, z, r, h], i) => {
-    const g = new THREE.ConeGeometry(r, h, 10, 2, true), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const t = p.getY(k) / h + .5, j = 1 + (R() - .5) * .1; p.setX(k, p.getX(k) * (1 + (1 - t) * .12) * j); p.setZ(k, p.getZ(k) * (1 + (1 - t) * .12) * j); p.setY(k, p.getY(k) - (t > .9 ? h * .1 : 0)); }
+    const g = new THREE.ConeGeometry(r, h, 8, 1, true), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const t = p.getY(k) / h + .5, j = 1 + (R() - .5) * .1; p.setX(k, p.getX(k) * (1 + (1 - t) * .12) * j); p.setZ(k, p.getZ(k) * (1 + (1 - t) * .12) * j); p.setY(k, p.getY(k) - (t > .9 ? h * .1 : 0)); }
     m.add(g, ['#cdc9bb', '#bfbaa9', '#d6d2c6'][i], { x, y: h / 2 - .05, z, r: 1, m: 0, smooth: true }); }); return m.build();
 }
 function pineGeo(R, col) {
@@ -327,7 +329,7 @@ function pineGeo(R, col) {
 }
 function leafGeo(R, col) {
   const m = new Model(), c = new THREE.Color(col); m.c(.06, .12, 1.0, 0, -.2, 0, '#544130', { seg: 7, r: 1, m: 0 }).c(.03, .05, .5, .1, .55, 0, '#544130', { seg: 5, rz: -.7, r: 1, m: 0 }).c(.03, .05, .5, -.1, .5, .05, '#544130', { seg: 5, rz: .7, r: 1, m: 0 });
-  for (let i = 0; i < 8; i++) { const a = R() * 6.28, d = i ? .22 + R() * .34 : 0, y = 1.05 + R() * .62, r = .33 + R() * .19; m.add(rough(new THREE.IcosahedronGeometry(r, 1), R, .42, .85), '#' + c.clone().offsetHSL((R() - .5) * .02, 0, (y - 1.35) * .1 + (R() - .5) * .035).getHexString(), { x: Math.sin(a) * d, y, z: Math.cos(a) * d, r: 1, m: 0 }); } return m.build();
+  for (let i = 0; i < 6; i++) { const a = R() * 6.28, d = i ? .22 + R() * .34 : 0, y = 1.05 + R() * .62, r = .37 + R() * .19; m.add(rough(new THREE.IcosahedronGeometry(r, 1), R, .42, .85), '#' + c.clone().offsetHSL((R() - .5) * .02, 0, (y - 1.35) * .1 + (R() - .5) * .035).getHexString(), { x: Math.sin(a) * d, y, z: Math.cos(a) * d, r: 1, m: 0 }); } return m.build();
 }
 function bushGeo(R, col) { const m = new Model(); for (let i = 0; i < 3; i++) m.add(rough(new THREE.IcosahedronGeometry(.24 + R() * .12, 1), R, .4, .8), col, { x: (R() - .5) * .5, y: .12 + R() * .1, z: (R() - .5) * .5, r: 1, m: 0 }); return m.build(); }
 function tuftGeo(R, B) {   // a clump of grass blades
