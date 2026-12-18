@@ -47,7 +47,7 @@ const Net = {
 // A match description that arrived over the link is checked before use.
 function cleanCfg(c) {
   if (!c || !MAPS[c.map] || !Array.isArray(c.pl) || c.pl.length < 2 || c.pl.length > MAPS[c.map].pos) return null; const pl = c.pl.map(p => ({ a: clamp(p && p.a | 0, 1, 8), d: clamp(p && p.d | 0, -1, LEVELS.length - 1) }));
-  return pl[0].d < 0 && pl[1].d < 0 && new Set(pl.map(p => p.a)).size > 1 ? { map: c.map | 0, rot: clamp(c.rot | 0, 0, 7), pl } : null;
+  return pl[0].d < 0 && pl[1].d < 0 && (c.sb || new Set(pl.map(p => p.a)).size > 1) ? { map: c.map | 0, rot: clamp(c.rot | 0, 0, 7), pl, sb: c.sb ? 1 : 0 } : null;
 }
 const cmd = c => { if (G.auth) exec(G.ME, c); else Net.send({ t: 'c', c }); };
 
@@ -62,7 +62,7 @@ function sendFrame() {
   for (let j = 0; j < ev.length; j += 60) Net.send({ t: 'e', e: ev.slice(j, j + 60) });
   for (let i = 0; i < n; i++) {
     const L = E.slice(i * PER, (i + 1) * PER), b = new DataView(new ArrayBuffer(L.length * REC));
-    L.forEach((e, j) => { const o = j * REC, ang = a => Math.round(((a % 6.28319 + 6.28319) % 6.28319) / 6.28319 * 255); b.setUint16(o, e.id); b.setUint8(o + 2, e.def.i); b.setUint8(o + 3, (e.mv ? 2 : 0) | (e.mine ? 4 : 0) | (e.fix ? 8 : 0) | (e.rank << 4) | (e.load > 10 ? 64 : 0)); b.setUint16(o + 4, e.x * 360); b.setUint16(o + 6, e.z * 360); b.setUint8(o + 8, ang(e.rot)); b.setUint8(o + 9, ang(e.tur)); b.setUint8(o + 10, Math.max(1, Math.round(e.hp / e.max * 255))); b.setUint8(o + 11, Math.round((e.bld ? e.prog : e.load / 700) * 255)); b.setUint8(o + 12, e.team); });
+    L.forEach((e, j) => { const o = j * REC, ang = a => Math.round(((a % 6.28319 + 6.28319) % 6.28319) / 6.28319 * 255); b.setUint16(o, e.id); b.setUint8(o + 2, e.def.i); b.setUint8(o + 3, (e.gnd ? 1 : 0) | (e.hid ? 128 : 0) | (e.mv ? 2 : 0) | (e.mine ? 4 : 0) | (e.fix ? 8 : 0) | (e.rank << 4) | (e.load > 10 ? 64 : 0)); b.setUint16(o + 4, e.x * 360); b.setUint16(o + 6, e.z * 360); b.setUint8(o + 8, ang(e.rot)); b.setUint8(o + 9, ang(e.tur)); b.setUint8(o + 10, Math.max(1, Math.round(e.hp / e.max * 255))); b.setUint8(o + 11, Math.round((e.bld ? e.prog : e.load / 700) * 255)); b.setUint8(o + 12, e.team); });
     let s = ''; const u = new Uint8Array(b.buffer); for (let k = 0; k < u.length; k++) s += String.fromCharCode(u[k]); Net.send({ t: 'f', f, i, n, b: btoa(s), ...(i ? {} : { st, q }) });
   }
 }
@@ -71,7 +71,7 @@ function applyFrame(d) {
   for (let o = 0; o + REC <= b.byteLength; o += REC) {
     const id = b.getUint16(o), type = TYPES[b.getUint8(o + 2)], fl = b.getUint8(o + 3), x = b.getUint16(o + 4) / 360, z = b.getUint16(o + 6) / 360; if (!type || !teams[b.getUint8(o + 12)] || Net.gone && Net.gone.has(id)) continue; let e = byId.get(id);
     const rot = b.getUint8(o + 8) / 255 * 6.28319, tur = b.getUint8(o + 9) / 255 * 6.28319; if (!e) { e = spawn(type, b.getUint8(o + 12), x, z, { id, rot }); e.n = null; }
-    Object.assign(e, { mv: !!(fl & 2), mine: !!(fl & 4), fix: !!(fl & 8), rank: fl >> 4 & 3, frame: d.f }); const hp = b.getUint8(o + 10) / 255 * e.max; if (hp < e.hp - .6 * e.max / 255) e.hit = G.t; e.hp = hp; const x8 = b.getUint8(o + 11) / 255; if (e.bld) e.prog = x8; else e.load = x8 * 700;
+    Object.assign(e, { gnd: !!(fl & 1), hid: !!(fl & 128), mv: !!(fl & 2), mine: !!(fl & 4), fix: !!(fl & 8), rank: fl >> 4 & 3, frame: d.f }); const hp = b.getUint8(o + 10) / 255 * e.max; if (hp < e.hp - .6 * e.max / 255) e.hit = G.t; e.hp = hp; const x8 = b.getUint8(o + 11) / 255; if (e.bld) e.prog = x8; else e.load = x8 * 700;
     e.n = { x0: e.x, z0: e.z, r0: e.rot, u0: e.tur, x, z, r: rot, u: tur, t: now, d: clamp(e.n ? lerp(e.n.d, now - e.n.t, .2) : 130, 60, 400) };
   }
   if (d.st) { const T = teams[1], s = d.st; [T.cr, T.pow, T.use, T.lance, G.t, T.kills, T.lost, T.built, T.mined] = s; teams.forEach((t, i) => t.out = !!(s[9] >> i & 1)); T.low = T.use > T.pow; for (const e of E) if (e.team === 1 && e.bld) { e.q = []; e.qt = 0; } for (const [id, qt, r, ...k] of d.q || []) { const e = byId.get(id); if (e) { e.q = k.map(i => TYPES[i]).filter(Boolean); e.qt = qt; e.rally = r ? { x: r[0], z: r[1] } : null; } } }
@@ -98,7 +98,7 @@ function gameName() {
 }
 async function peerRoom(table) {
   await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
-  const HUB = 'saltwake-v2-' + table, id = Math.random().toString(36).slice(2, 12), rooms = new Map(); let hub = null, cli = null, conn = null, live = [], trying = false;
+  const HUB = 'saltwake-v3-' + table, id = Math.random().toString(36).slice(2, 12), rooms = new Map(); let hub = null, cli = null, conn = null, live = [], trying = false;
   const ship = m => live.forEach(c => { if (c.open) c.send(m); });
   const room = name => {
     if (rooms.has(name)) return rooms.get(name); const P = new Map(), on = {}, ps = []; let mine = {}; const me = () => ({ peer: id, sameTab: true, isMe: true, presence: mine });

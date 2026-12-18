@@ -226,7 +226,7 @@ function setTier(t) {
   for (const m of [R3.mat, R3.hot]) if (m) { m.defines = { ...m.defines }; if (low) m.defines.LOWQ = 1; else delete m.defines.LOWQ; m.needsUpdate = true; }
   R3.terrainMat.bumpMap = low ? null : R3.bump; R3.terrainMat.needsUpdate = true; R3.flash.forEach((l, i) => l.visible = i < (low ? 1 : 3));
   const s = R3.sun.shadow; s.mapSize.set(q.shadow, q.shadow); if (s.map) { s.map.dispose(); s.map = null; }
-  R3.world.children.forEach(c => { if (c.userData.cast !== undefined) c.castShadow = c.userData.cast && !low; if (c.userData.thin !== undefined) c.count = low ? Math.ceil(c.userData.n * c.userData.thin) : c.userData.n; }); if (innerWidth && innerHeight) resizeRender(innerWidth, innerHeight);
+  R3.world.children.forEach(c => { if (c.userData.cast !== undefined) c.castShadow = c.userData.cast && !low; if (c.userData.thin !== undefined) c.count = low ? Math.ceil(c.userData.n * c.userData.thin) : c.userData.n; }); if (R3.w > 1) resizeRender(R3.w, R3.h);
 }
 function resizeRender(w, h) {
   const q = TIERS[R3.tier], pr = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(q.px / (w * h))) * R3.quality; R3.w = w; R3.h = h; R3.r.setPixelRatio(pr); R3.r.setSize(w, h, false); R3.cam.aspect = w / h; R3.cam.updateProjectionMatrix();

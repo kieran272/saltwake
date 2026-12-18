@@ -6,33 +6,33 @@
 <title>Saltwake</title>
 <meta name="claude:search" content="Saltwake is a 3D real-time strategy game set on a contested coast of grassland, forest and lakes. 24 maps: countryside, dense cities and sea maps with warships and landing craft. Up to eight armies with teams and four difficulty levels. Build a base, mine salt, train infantry, tanks, howitzers, helicopters and ships, then destroy the enemy bases. Play solo against the computer or two-player on two computers that have the page open. Realistic daylight look with khaki and grey armies. RTS, base building, skirmish, multiplayer.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Big+Shoulders+Display:wght@700;900&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body class="menu">
 <canvas id="view"></canvas>
 <canvas id="over"></canvas>
 
-<header id="top">
-  <div id="salt" title="Salt, your funds"><i class="gem"></i><b>0</b></div>
-  <div id="power" title="Power used / supplied"><span>Power</span><div class="bar"><i></i></div><b>0 / 0</b></div>
-  <button id="lance" hidden>Siege Gun <b></b></button>
-  <span class="gap"></span>
-  <span id="clock">0:00</span>
-  <button id="speed" title="Game speed">1×</button>
-  <button id="mute" aria-pressed="false">Sound on</button>
-  <button id="menuBtn">Menu</button>
-</header>
 <div id="feed" aria-live="polite"></div>
 <div id="hint"></div>
 
-<footer id="dock">
+<aside id="dock">
+  <header id="top">
+    <div id="salt" title="Salt, your funds"><i class="gem"></i><b>0</b></div>
+    <div id="power" title="Power used / supplied"><span>Power</span><div class="bar"><i></i></div><b>0 / 0</b></div>
+    <button id="lance" hidden>Siege Gun <b></b></button>
+    <span class="gap"></span>
+    <span id="clock">0:00</span>
+    <button id="speed" title="Game speed">1×</button>
+    <button id="mute" aria-pressed="false">Sound on</button>
+    <button id="menuBtn">Menu</button>
+  </header>
   <canvas id="map" width="360" height="360" aria-label="Minimap"></canvas>
   <section id="build">
     <nav id="tabs"></nav>
     <div id="cards"></div>
   </section>
   <section id="sel"></section>
-</footer>
+</aside>
 
 <main id="start">
   <div class="sheet">
@@ -47,6 +47,7 @@
       </section>
       <section>
         <h2>Players</h2>
+        <label class="check"><input type="checkbox" id="sandbox"> <span><b>Sandbox</b><small>Unlimited money for people. You can also play with no enemies.</small></span></label>
         <label class="count">Computer players <select id="enemies"></select></label>
         <ul id="players"></ul>
         <p class="tip">Players with the same team number are allies. They share vision and win together.</p>
@@ -69,7 +70,8 @@
     <dt>Left click the ground</dt><dd>Move there; click salt with a Hauler to collect it</dd>
     <dt>Left click a red enemy</dt><dd>Attack it</dd>
     <dt>Click a Landing Craft</dt><dd>Loads the selected troops; then click a far shore to land them</dd>
-    <dt>Right click</dt><dd>Deselect, cancel, or set a building's rally point</dd>
+    <dt>Jets and Bombers</dt><dd>Click an enemy to strike it, or the ground to circle there. They fly home to rearm; click an Airfield to send them back</dd>
+    <dt>Right click</dt><dd>Deselect, cancel, or set a building's waypoint, where its new units go</dd>
     <dt>F, then click</dt><dd>Attack-move</dd>
     <dt>X</dt><dd>Stop</dd>
     <dt>E</dt><dd>Select all combat units</dd>
@@ -83,11 +85,11 @@
 </div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="js/world.js"></script>
-<script src="js/models.js"></script>
-<script src="js/render.js"></script>
-<script src="js/game.js"></script>
-<script src="js/net.js"></script>
-<script src="js/ui.js"></script>
+<script src="js/world.js?v=4"></script>
+<script src="js/models.js?v=4"></script>
+<script src="js/render.js?v=4"></script>
+<script src="js/game.js?v=4"></script>
+<script src="js/net.js?v=4"></script>
+<script src="js/ui.js?v=4"></script>
 </body>
 </html>
